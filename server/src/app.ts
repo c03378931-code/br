@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import fs from 'node:fs';
@@ -27,6 +28,8 @@ export function createApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
+
+  app.use(compression());
 
   app.use(
     helmet({
