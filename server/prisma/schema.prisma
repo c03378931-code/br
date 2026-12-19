@@ -1,0 +1,853 @@
+// BackerBridge database schema
+// ---------------------------------
+// Local development / zero-config mode uses SQLite (provider = "sqlite").
+// Production uses PostgreSQL: see prisma/postgres/schema.prisma (identical models,
+// provider = "postgresql") and prisma/postgres/migrations for the SQL migration.
+// Enum-like columns are plain strings validated by the application layer so the
+// same schema works on both engines.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity, roles & permissions
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  name        String
+  description String?
+  isStaff     Boolean          @default(true)
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  passwordHash          String
+  fullName              String
+  roleId                String
+  role                  Role      @relation(fields: [roleId], references: [id])
+  status                String    @default("ACTIVE") // ACTIVE | INVITED | SUSPENDED
+  suspendedUntil        DateTime?
+  emailVerifiedAt       DateTime?
+  mfaEnabled            Boolean   @default(false)
+  mfaSecretEnc          String?
+  mfaPendingSecretEnc   String?
+  mfaRecoveryCodeHashes String?
+  failedLoginAttempts   Int       @default(0)
+  lockedUntil           DateTime?
+  lastLoginAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  creatorProfile         CreatorProfile?
+  creatorReview          CreatorReview?
+  reviewsModerated       CreatorReview[] @relation("CreatorReviewModerator")
+  sessions               Session[]
+  verificationTokens     VerificationToken[]
+  mfaChallenges          MfaChallenge[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+
+  auditLogs         AuditLog[] @relation("AuditActor")
+  documentsOwned    Document[] @relation("DocumentOwner")
+  documentsUploaded Document[] @relation("DocumentUploader")
+
+  messagesSent         Message[]
+  threadParticipations ThreadParticipant[]
+  threadsAsCreator     MessageThread[]     @relation("ThreadCreatorUser")
+  threadsCreated       MessageThread[]     @relation("ThreadCreatedBy")
+
+  partnersCreated       CasinoPartner[]       @relation("PartnerCreatedBy")
+  verificationsMade     PartnerVerification[]
+  partnerContactsLogged PartnerContactLog[]
+  verificationsRevoked  PartnerVerification[] @relation("VerificationRevokedBy")
+
+  opportunitiesCreated  SponsorshipOpportunity[]  @relation("OpportunityCreator")
+  opportunitiesAssigned SponsorshipOpportunity[]  @relation("OpportunityAssignee")
+  complianceReviewsDone SponsorshipOpportunity[]  @relation("OpportunityComplianceReviewer")
+  stageChanges          SponsorshipStageHistory[]
+  contractsCreated      SponsorshipContract[]     @relation("ContractCreator")
+  campaignsCreated      Campaign[]                @relation("CampaignCreator")
+  deliverablesReviewed  CampaignDeliverable[]     @relation("DeliverableReviewer")
+  paymentsCreated       PaymentRecord[]           @relation("PaymentCreator")
+  affiliateReportsRecorded AffiliatePerformanceReport[] @relation("AffiliateReportRecorder")
+  casinoLinksReviewed    CasinoAccountLink[]      @relation("CasinoLinkReviewer")
+  staffAvailability      StaffAvailability?       @relation("StaffAvailabilityUser")
+  tasksAssigned          StaffTask[]              @relation("StaffTaskAssignee")
+  tasksCreated           StaffTask[]              @relation("StaffTaskCreator")
+  suspensions            AccountSuspension[]      @relation("UserSuspensions")
+  suspensionsIssued      AccountSuspension[]      @relation("SuspensionIssuedBy")
+  suspensionsLifted      AccountSuspension[]      @relation("SuspensionLiftedBy")
+
+  applicationReviews     ApplicationReview[]
+  assignmentsMade        StaffAssignment[]          @relation("AssignmentMadeBy")
+  assignmentsReceived    StaffAssignment[]          @relation("AssignmentStaff")
+  applicationsDecided    Application[]              @relation("ApplicationDecidedBy")
+  applicationsAssigned   Application[]              @relation("ApplicationAssignedTo")
+  applicationStatusMoves ApplicationStatusHistory[]
+  rulesUpdated           JurisdictionRule[]         @relation("JurisdictionRuleUpdatedBy")
+
+  @@index([roleId])
+  @@index([status])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  csrfToken  String
+  ip         String?
+  userAgent  String?
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // EMAIL_VERIFY | PASSWORD_RESET | STAFF_INVITE
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, type])
+}
+
+model MfaChallenge {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Creators & applications
+// ---------------------------------------------------------------------------
+
+model CreatorProfile {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredName  String?
+  country        String
+  timezone       String    @default("UTC")
+  dateOfBirth    DateTime
+  contactMethod  String    @default("EMAIL") // EMAIL | PHONE | OTHER
+  ageConfirmedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  applications  Application[]
+  opportunities SponsorshipOpportunity[]
+  documents     Document[]
+  casinoLinks   CasinoAccountLink[]
+
+  @@index([country])
+}
+
+model Application {
+  id               String         @id @default(cuid())
+  reference        String?        @unique
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  creatorProfileId String
+  status           String         @default("DRAFT")
+  revision         Int            @default(1)
+  currentStep      Int            @default(1)
+  submittedAt      DateTime?
+  lastSubmittedAt  DateTime?
+  decisionAt       DateTime?
+  decidedBy        User?          @relation("ApplicationDecidedBy", fields: [decidedById], references: [id])
+  decidedById      String?
+  assignedTo       User?          @relation("ApplicationAssignedTo", fields: [assignedToId], references: [id])
+  assignedToId     String?
+  scoreTotal       Int?
+  scoreBreakdown   String?
+  statusNote       String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  socialAccounts SocialAccount[]
+  responses      ApplicationResponse[]
+  reviews        ApplicationReview[]
+  assignments    StaffAssignment[]
+  statusHistory  ApplicationStatusHistory[]
+  documents      Document[]
+  threads        MessageThread[]
+  opportunities  SponsorshipOpportunity[]
+  tasks          StaffTask[]
+
+  @@index([status])
+  @@index([creatorProfileId])
+  @@index([assignedToId])
+  @@index([submittedAt])
+}
+
+model SocialAccount {
+  id               String      @id @default(cuid())
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId    String
+  platform         String // YOUTUBE | TWITCH | KICK | TIKTOK | INSTAGRAM | X | OTHER
+  profileUrl       String
+  username         String
+  followers        Int
+  avgViews         Int?
+  avgLiveViewers   Int?
+  postingFrequency String
+  contentCategory  String
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([applicationId])
+  @@index([platform])
+  @@index([contentCategory])
+}
+
+model ApplicationResponse {
+  id            String      @id @default(cuid())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String
+  section       String
+  field         String
+  value         String // JSON-encoded value
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([applicationId, section, field])
+  @@index([applicationId])
+}
+
+model ApplicationReview {
+  id            String      @id @default(cuid())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String
+  reviewer      User        @relation(fields: [reviewerId], references: [id])
+  reviewerId    String
+  type          String // NOTE | SCORING | DECISION | INFO_REQUEST
+  decision      String?
+  notes         String?
+  scores        String? // JSON
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId])
+  @@index([reviewerId])
+}
+
+model StaffAssignment {
+  id            String      @id @default(cuid())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String
+  staff         User        @relation("AssignmentStaff", fields: [staffId], references: [id])
+  staffId       String
+  assignedBy    User        @relation("AssignmentMadeBy", fields: [assignedById], references: [id])
+  assignedById  String
+  active        Boolean     @default(true)
+  note          String?
+  reason        String?
+  autoAssigned  Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  endedAt       DateTime?
+
+  @@index([applicationId, active])
+  @@index([staffId, active])
+}
+
+model StaffAvailability {
+  id                String   @id @default(cuid())
+  user              User     @relation("StaffAvailabilityUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId            String   @unique
+  available         Boolean  @default(true)
+  maxActiveWorkload Int      @default(20)
+  specialisations   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model StaffTask {
+  id            String                  @id @default(cuid())
+  assignedTo    User                    @relation("StaffTaskAssignee", fields: [assignedToId], references: [id], onDelete: Cascade)
+  assignedToId  String
+  createdBy     User?                   @relation("StaffTaskCreator", fields: [createdById], references: [id])
+  createdById   String?
+  application   Application?            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String?
+  opportunity   SponsorshipOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  title         String
+  notes         String?
+  dueDate       DateTime
+  status        String                  @default("OPEN") // OPEN | DONE | CANCELLED
+  completedAt   DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  @@index([assignedToId, status, dueDate])
+  @@index([applicationId])
+}
+
+model AccountSuspension {
+  id               String    @id @default(cuid())
+  user             User      @relation("UserSuspensions", fields: [userId], references: [id], onDelete: Cascade)
+  userId           String
+  reason           String
+  permanent        Boolean   @default(false)
+  suspendedUntil   DateTime?
+  suspendedBy      User?     @relation("SuspensionIssuedBy", fields: [suspendedById], references: [id])
+  suspendedById    String?
+  liftedAt         DateTime?
+  liftedBy         User?     @relation("SuspensionLiftedBy", fields: [liftedById], references: [id])
+  liftedById       String?
+  appealStatus     String    @default("NONE") // NONE | PENDING | APPROVED | DENIED
+  appealMessage    String?
+  appealCreatedAt  DateTime?
+  appealReviewNote String?
+  appealReviewedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([userId, liftedAt])
+  @@index([appealStatus])
+}
+
+model ApplicationStatusHistory {
+  id               String      @id @default(cuid())
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId    String
+  fromStatus       String?
+  toStatus         String
+  changedBy        User?       @relation(fields: [changedById], references: [id])
+  changedById      String?
+  note             String?
+  visibleToCreator Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+
+  @@index([applicationId])
+}
+
+// ---------------------------------------------------------------------------
+// Casino partners
+// ---------------------------------------------------------------------------
+
+model CasinoPartner {
+  id                         String    @id @default(cuid())
+  name                       String
+  website                    String
+  contactName                String
+  contactRole                String?
+  contactEmail               String
+  contactPhone               String?
+  status                     String    @default("PROSPECT")
+  operatingJurisdictions     String    @default("[]") // JSON string[]
+  licensingInfo              String?
+  partnershipRequirements    String?
+  preferredCreatorCategories String    @default("[]") // JSON string[]
+  audienceRestrictions       String?
+  notes                      String?
+  verifiedAt                 DateTime?
+  createdBy                  User?     @relation("PartnerCreatedBy", fields: [createdById], references: [id])
+  createdById                String?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  verifications PartnerVerification[]
+  contactLogs   PartnerContactLog[]
+  opportunities SponsorshipOpportunity[]
+  documents     Document[]
+  affiliateLinks CasinoAccountLink[]
+
+  @@index([status])
+  @@index([name])
+}
+
+model PartnerVerification {
+  id                     String        @id @default(cuid())
+  partner                CasinoPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  partnerId              String
+  authority              String
+  licenseNumber          String
+  permittedJurisdictions String        @default("[]") // JSON string[]
+  sourceUrls             String        @default("[]") // JSON string[]
+  evidenceSummary        String
+  method                 String        @default("REGULATOR_REGISTER")
+  verifiedAt             DateTime
+  expiresAt              DateTime
+  status                 String        @default("VALID") // VALID | REVOKED
+  revokedAt              DateTime?
+  revokedBy              User?         @relation("VerificationRevokedBy", fields: [revokedById], references: [id])
+  revokedById            String?
+  revocationReason       String?
+  verifiedBy             User          @relation(fields: [verifiedById], references: [id])
+  verifiedById           String
+  notes                  String?
+  createdAt              DateTime      @default(now())
+
+  @@index([partnerId, status])
+  @@index([expiresAt])
+}
+
+model PartnerContactLog {
+  id          String        @id @default(cuid())
+  partner     CasinoPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  partnerId   String
+  staff       User          @relation(fields: [staffId], references: [id])
+  staffId     String
+  contactDate DateTime
+  channel     String // EMAIL | CALL | MEETING | VIDEO_CALL | OTHER
+  summary     String
+  outcome     String?
+  createdAt   DateTime      @default(now())
+
+  @@index([partnerId, contactDate])
+}
+
+// ---------------------------------------------------------------------------
+// Sponsorship opportunities, contracts, campaigns, payments
+// ---------------------------------------------------------------------------
+
+model SponsorshipOpportunity {
+  id                        String         @id @default(cuid())
+  reference                 String         @unique
+  creatorProfile            CreatorProfile @relation(fields: [creatorProfileId], references: [id])
+  creatorProfileId          String
+  partner                   CasinoPartner  @relation(fields: [partnerId], references: [id])
+  partnerId                 String
+  application               Application?   @relation(fields: [applicationId], references: [id])
+  applicationId             String?
+  createdBy                 User           @relation("OpportunityCreator", fields: [createdById], references: [id])
+  createdById               String
+  assignedTo                User?          @relation("OpportunityAssignee", fields: [assignedToId], references: [id])
+  assignedToId              String?
+  campaignType              String
+  proposedCompensationCents Int            @default(0)
+  currency                  String         @default("USD")
+  commissionRateBps         Int            @default(1500)
+  deliverables              String
+  campaignDuration          String
+  negotiationNotes          String?
+  complianceStatus          String         @default("REQUIRED") // REQUIRED | APPROVED
+  complianceChecks          String? // JSON of manual attestations
+  complianceNotes           String?
+  complianceReviewedBy      User?          @relation("OpportunityComplianceReviewer", fields: [complianceReviewedById], references: [id])
+  complianceReviewedById    String?
+  complianceReviewedAt      DateTime?
+  contractStatus            String         @default("NONE")
+  stage                     String         @default("OPPORTUNITY_IDENTIFIED")
+  resumeStage               String?
+  stageChangedAt            DateTime       @default(now())
+  sharedWithCreatorAt       DateTime?
+  creatorDecision           String         @default("PENDING") // PENDING | ACCEPTED | DECLINED
+  creatorDecisionAt         DateTime?
+  creatorResponseNote       String?
+  closedAt                  DateTime?
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+
+  stageHistory SponsorshipStageHistory[]
+  contracts    SponsorshipContract[]
+  campaign     Campaign?
+  payments     PaymentRecord[]
+  performanceReports AffiliatePerformanceReport[]
+  affiliateLinks CasinoAccountLink[]
+  tasks          StaffTask[]
+  documents    Document[]
+  threads      MessageThread[]
+
+  @@index([stage])
+  @@index([creatorProfileId])
+  @@index([partnerId])
+  @@index([assignedToId])
+  @@index([complianceStatus])
+}
+
+model SponsorshipStageHistory {
+  id            String                 @id @default(cuid())
+  opportunity   SponsorshipOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId String
+  fromStage     String?
+  toStage       String
+  changedBy     User                   @relation(fields: [changedById], references: [id])
+  changedById   String
+  note          String?
+  createdAt     DateTime               @default(now())
+
+  @@index([opportunityId, createdAt])
+}
+
+model SponsorshipContract {
+  id                   String                 @id @default(cuid())
+  opportunity          SponsorshipOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId        String
+  title                String
+  status               String                 @default("DRAFT") // DRAFT | SENT | CREATOR_SIGNED | FULLY_EXECUTED | TERMINATED
+  valueCents           Int
+  currency             String                 @default("USD")
+  commissionRateBps    Int                    @default(1500)
+  commissionCents      Int                    @default(0)
+  paymentTerms         String?
+  disclosureTerms      String?
+  effectiveDate        DateTime?
+  endDate              DateTime?
+  creatorSignedAt      DateTime?
+  creatorSignedName    String?
+  partnerSignedAt      DateTime?
+  partnerSignedName    String?
+  partnerSignatoryRole String?
+  executedAt           DateTime?
+  terminatedAt         DateTime?
+  terminationReason    String?
+  executedDocumentId   String?
+  notes                String?
+  createdBy            User                   @relation("ContractCreator", fields: [createdById], references: [id])
+  createdById          String
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  payments PaymentRecord[]
+
+  @@index([opportunityId])
+  @@index([status])
+}
+
+model Campaign {
+  id                    String                 @id @default(cuid())
+  opportunity           SponsorshipOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId         String                 @unique
+  name                  String
+  status                String                 @default("PLANNED") // PLANNED | LIVE | PAUSED | COMPLETED | CANCELLED
+  startDate             DateTime?
+  endDate               DateTime?
+  reportingRequirements String?
+  notes                 String?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  createdBy             User                   @relation("CampaignCreator", fields: [createdById], references: [id])
+  createdById           String
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  deliverables CampaignDeliverable[]
+
+  @@index([status])
+}
+
+model CampaignDeliverable {
+  id             String    @id @default(cuid())
+  campaign       Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId     String
+  title          String
+  description    String?
+  dueDate        DateTime?
+  status         String    @default("PENDING") // PENDING | SUBMITTED | APPROVED | REVISION_REQUESTED | CANCELLED
+  submissionNote String?
+  submissionUrl  String?
+  submittedAt    DateTime?
+  reviewedBy     User?     @relation("DeliverableReviewer", fields: [reviewedById], references: [id])
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([campaignId])
+}
+
+model PaymentRecord {
+  id            String                 @id @default(cuid())
+  opportunity   SponsorshipOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId String
+  contract      SponsorshipContract?   @relation(fields: [contractId], references: [id])
+  contractId    String?
+  kind          String // COMMISSION | CREATOR_PAYOUT | ADJUSTMENT
+  description   String
+  amountCents   Int
+  currency      String                 @default("USD")
+  status        String                 @default("OUTSTANDING") // OUTSTANDING | PAID | VOID
+  dueDate       DateTime?
+  paidAt        DateTime?
+  reference     String?
+  notes         String?
+  createdBy     User?                  @relation("PaymentCreator", fields: [createdById], references: [id])
+  createdById   String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@index([opportunityId])
+  @@index([status, kind])
+}
+
+model AffiliatePerformanceReport {
+  id              String                 @id @default(cuid())
+  opportunity     SponsorshipOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityId   String
+  periodStart     DateTime
+  periodEnd       DateTime
+  source          String // e.g. "Operator affiliate report", "Tracking dashboard export"
+  signups         Int                    @default(0)
+  firstTimeDepositors Int                @default(0)
+  depositsCents   Int                    @default(0)
+  wageredCents    Int                    @default(0)
+  netRevenueCents Int                    @default(0)
+  currency        String                 @default("USD")
+  notes           String?
+  recordedBy      User?                  @relation("AffiliateReportRecorder", fields: [recordedById], references: [id])
+  recordedById    String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@unique([opportunityId, periodStart, periodEnd])
+  @@index([opportunityId, periodEnd])
+}
+
+model CasinoAccountLink {
+  id               String                  @id @default(cuid())
+  creatorProfile   CreatorProfile          @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  creatorProfileId String
+  partner          CasinoPartner?          @relation(fields: [partnerId], references: [id])
+  partnerId        String?
+  opportunity      SponsorshipOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  opportunityId    String?
+  affiliateId      String
+  affiliateLink    String?
+  status           String                  @default("PENDING") // PENDING | VERIFIED | REJECTED
+  reviewNote       String?
+  reviewedBy       User?                   @relation("CasinoLinkReviewer", fields: [reviewedById], references: [id])
+  reviewedById     String?
+  reviewedAt       DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@unique([creatorProfileId, affiliateId])
+  @@index([status, createdAt])
+  @@index([partnerId])
+}
+
+// ---------------------------------------------------------------------------
+// Messaging & notifications
+// ---------------------------------------------------------------------------
+
+model MessageThread {
+  id            String                  @id @default(cuid())
+  subject       String
+  creatorUser   User                    @relation("ThreadCreatorUser", fields: [creatorUserId], references: [id])
+  creatorUserId String
+  application   Application?            @relation(fields: [applicationId], references: [id])
+  applicationId String?
+  opportunity   SponsorshipOpportunity? @relation(fields: [opportunityId], references: [id])
+  opportunityId String?
+  createdBy     User?                   @relation("ThreadCreatedBy", fields: [createdById], references: [id])
+  createdById   String?
+  lastMessageAt DateTime                @default(now())
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  participants ThreadParticipant[]
+  messages     Message[]
+
+  @@index([creatorUserId])
+  @@index([lastMessageAt])
+}
+
+model ThreadParticipant {
+  id         String        @id @default(cuid())
+  thread     MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId   String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  lastReadAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@unique([threadId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id          String        @id @default(cuid())
+  thread      MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId    String
+  sender      User          @relation(fields: [senderId], references: [id])
+  senderId    String
+  body        String
+  internal    Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  attachments Document[]    @relation("MessageAttachments")
+
+  @@index([threadId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+model NotificationPreference {
+  id                      String   @id @default(cuid())
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                  String   @unique
+  emailApplicationUpdates Boolean  @default(true)
+  emailMessages           Boolean  @default(true)
+  emailOpportunities      Boolean  @default(true)
+  emailContractMilestones Boolean  @default(true)
+  updatedAt               DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Documents, audit, outbox & compliance reference data
+// ---------------------------------------------------------------------------
+
+model Document {
+  id               String                  @id @default(cuid())
+  owner            User                    @relation("DocumentOwner", fields: [ownerId], references: [id])
+  ownerId          String
+  uploadedBy       User                    @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  uploadedById     String
+  creatorProfile   CreatorProfile?         @relation(fields: [creatorProfileId], references: [id])
+  creatorProfileId String?
+  application      Application?            @relation(fields: [applicationId], references: [id])
+  applicationId    String?
+  partner          CasinoPartner?          @relation(fields: [partnerId], references: [id])
+  partnerId        String?
+  opportunity      SponsorshipOpportunity? @relation(fields: [opportunityId], references: [id])
+  opportunityId    String?
+  message          Message?                @relation("MessageAttachments", fields: [messageId], references: [id])
+  messageId        String?
+  category         String // ANALYTICS_SCREENSHOT | SUPPORTING_DOCUMENT | MESSAGE_ATTACHMENT | CONTRACT | PARTNER_EVIDENCE | STAFF_DOCUMENT
+  section          String? // ANALYTICS | ADDITIONAL | ...
+  originalName     String
+  storedName       String
+  mimeType         String
+  sizeBytes        Int
+  checksumSha256   String
+  visibility       String                  @default("CREATOR_AND_STAFF") // CREATOR_AND_STAFF | STAFF_ONLY
+  createdAt        DateTime                @default(now())
+
+  @@index([ownerId])
+  @@index([applicationId])
+  @@index([partnerId])
+  @@index([opportunityId])
+  @@index([messageId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  actorId    String?
+  actorRole  String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   String?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+model EmailOutbox {
+  id        String    @id @default(cuid())
+  to        String
+  subject   String
+  html      String
+  text      String
+  template  String?
+  status    String    @default("CAPTURED") // CAPTURED | SENT | FAILED
+  error     String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  userType  String?
+  subject   String
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model CreatorReview {
+  id             String   @id @default(cuid())
+  creatorUserId  String   @unique
+  creator        User     @relation(fields: [creatorUserId], references: [id], onDelete: Cascade)
+  displayName    String
+  rating         Int
+  title          String
+  body           String
+  status         String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  moderationNote String?
+  moderatedById  String?
+  moderatedBy    User?    @relation("CreatorReviewModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  moderatedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model JurisdictionRule {
+  code                     String   @id
+  name                     String
+  creatorAllowed           Boolean  @default(true)
+  partnerOperationsAllowed Boolean  @default(true)
+  minCreatorAge            Int      @default(18)
+  notes                    String?
+  updatedBy                User?    @relation("JurisdictionRuleUpdatedBy", fields: [updatedById], references: [id])
+  updatedById              String?
+  updatedAt                DateTime @updatedAt
+}

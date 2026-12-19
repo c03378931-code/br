@@ -1,0 +1,12 @@
+{
+  "name": "BackerBridge",
+  "short_name": "BackerBridge",
+  "description": "Connecting Creators With Opportunity",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080D19",
+  "theme_color": "#3166FF",
+  "icons": [
+    { "src": "/brand/mark-blue.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
