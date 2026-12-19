@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+client/dist/
+server/dist/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!.env.example
+
+# Local databases
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+server/prisma/dev.db
+server/prisma/test.db
+
+# Private uploads
+server/storage/
+
+# Test artifacts
+coverage/
+test-results/
+playwright-report/
+.vitest/
+server/tests/.tmp/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

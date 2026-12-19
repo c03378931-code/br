@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-backerbridge}
+      POSTGRES_USER: ${POSTGRES_USER:-backerbridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-backerbridge} -d ${POSTGRES_DB:-backerbridge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_URL: ${APP_URL:?Set the public HTTPS APP_URL in .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-backerbridge}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-backerbridge}?schema=public
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set a unique 32-byte ENCRYPTION_KEY in .env}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      MFA_ISSUER: ${MFA_ISSUER:-BackerBridge}
+      EMAIL_MODE: ${EMAIL_MODE:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM in .env}
+      CONTACT_INBOX: ${CONTACT_INBOX:-}
+      RATE_LIMITS_ENABLED: "true"
+      API_RATE_MAX: ${API_RATE_MAX:-1200}
+      AUTH_RATE_MAX: ${AUTH_RATE_MAX:-30}
+      LOGIN_LOCK_THRESHOLD: ${LOGIN_LOCK_THRESHOLD:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      SERVE_CLIENT: "true"
+      CLIENT_DIST: /app/client/dist
+      UPLOAD_DIR: /data/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      DATA_RETENTION_YEARS: ${DATA_RETENTION_YEARS:-7}
+    ports:
+      - "${PORT:-4000}:4000"
+    volumes:
+      - private_uploads:/data/uploads
+
+volumes:
+  postgres_data:
+  private_uploads:

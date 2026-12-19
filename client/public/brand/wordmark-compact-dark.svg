@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 280" fill="none">
+  <g transform="translate(0 10) scale(.5)">
+    <rect x="40" y="40" width="432" height="432" rx="88" stroke="#3166FF" stroke-width="18"/>
+    <path fill="#3166FF" fill-rule="evenodd" d="M145 132h124c78 0 119 35 119 94 0 36-19 63-53 77 43 14 67 44 67 85 0 64-47 96-132 96H145V132Zm97 71v57h31c26 0 39-10 39-29 0-18-13-28-39-28h-31Zm0 126v64h41c28 0 42-11 42-32s-14-32-42-32h-41Z" clip-rule="evenodd"/>
+    <rect x="347" y="91" width="54" height="54" rx="11" fill="#5CCDE2"/>
+  </g>
+  <text x="300" y="183" fill="#F7F9FF" font-family="Arial, Helvetica, sans-serif" font-size="116" font-weight="700" letter-spacing="8">BACKER</text>
+  <text x="820" y="183" fill="#3166FF" font-family="Arial, Helvetica, sans-serif" font-size="116" font-weight="700" letter-spacing="8">BRIDGE</text>
+</svg>

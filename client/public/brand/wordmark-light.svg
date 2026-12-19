@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 390" fill="none">
+  <g transform="translate(0 10) scale(.72)">
+    <rect width="512" height="512" rx="104" fill="#3166FF"/>
+    <path fill="#F7F9FF" fill-rule="evenodd" d="M145 76h124c78 0 119 35 119 94 0 36-19 63-53 77 43 14 67 44 67 85 0 64-47 96-132 96H145V76Zm97 71v57h31c26 0 39-10 39-29 0-18-13-28-39-28h-31Zm0 126v64h41c28 0 42-11 42-32s-14-32-42-32h-41Z" clip-rule="evenodd"/>
+    <rect x="347" y="35" width="54" height="54" rx="11" fill="#5CCDE2"/>
+  </g>
+  <text x="390" y="205" fill="#080D19" font-family="Arial, Helvetica, sans-serif" font-size="126" font-weight="700" letter-spacing="10">BACKER</text>
+  <text x="940" y="205" fill="#3166FF" font-family="Arial, Helvetica, sans-serif" font-size="126" font-weight="700" letter-spacing="10">BRIDGE</text>
+  <text x="395" y="275" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="500" letter-spacing="3">CONNECTING CREATORS WITH OPPORTUNITY</text>
+</svg>
