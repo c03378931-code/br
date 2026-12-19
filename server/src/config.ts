@@ -65,8 +65,15 @@ export const config = {
   get maxUploadBytes() {
     return num(process.env.MAX_UPLOAD_MB, 10) * 1024 * 1024;
   },
-  get emailMode(): 'console' | 'smtp' {
-    return (process.env.EMAIL_MODE ?? 'console').toLowerCase() === 'smtp' ? 'smtp' : 'console';
+  get emailMode(): 'console' | 'smtp' | 'resend' {
+    const mode = (process.env.EMAIL_MODE ?? 'console').toLowerCase();
+    return mode === 'smtp' || mode === 'resend' ? mode : 'console';
+  },
+  get resend() {
+    return {
+      apiKey: process.env.RESEND_API_KEY ?? '',
+      from: process.env.EMAIL_FROM || process.env.SMTP_FROM || 'BackerBridge <no-reply@backerbridge.example>',
+    };
   },
   get smtp() {
     return {
@@ -137,6 +144,9 @@ export function assertProductionConfig(): void {
   }
   if (config.emailMode === 'smtp' && (!config.smtp.host || !config.smtp.from)) {
     problems.push('SMTP_HOST and SMTP_FROM are required when EMAIL_MODE=smtp');
+  }
+  if (config.emailMode === 'resend' && (!config.resend.apiKey || (!process.env.EMAIL_FROM && !process.env.SMTP_FROM))) {
+    problems.push('RESEND_API_KEY and EMAIL_FROM are required when EMAIL_MODE=resend');
   }
   if (problems.length) {
     throw new Error(`Invalid production configuration:\n - ${problems.join('\n - ')}`);

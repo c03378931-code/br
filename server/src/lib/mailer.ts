@@ -115,6 +115,34 @@ export async function sendMail(message: RenderedEmail & { to: string }): Promise
     select: { id: true },
   });
 
+  if (config.emailMode === 'resend') {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.resend.apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: config.resend.from,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`Resend ${res.status}: ${body.slice(0, 300)}`);
+      }
+      await prisma.emailOutbox.update({ where: { id: row.id }, data: { status: 'SENT', sentAt: new Date() } });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Unknown Resend error';
+      await prisma.emailOutbox.update({ where: { id: row.id }, data: { status: 'FAILED', error } });
+      // eslint-disable-next-line no-console
+      console.error(`[mail] Failed to send "${message.subject}" to ${message.to}: ${error}`);
+    }
+    return;
+  }
+
   if (config.emailMode !== 'smtp') {
     if (!config.isTest) {
       const linkMatch = message.text.match(/https?:\/\/\S+/);
